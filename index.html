@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>تطبيق القرآن الكريم</title>
+  <style>
+    :root {
+      --bg: #f6f4ee;
+      --card: #ffffff;
+      --text: #1d2420;
+      --muted: #5d6a63;
+      --accent: #1b6b4f;
+      --border: #dfe4df;
+    }
+    body.dark {
+      --bg: #111614;
+      --card: #19211e;
+      --text: #eef3f0;
+      --muted: #a7b5ae;
+      --accent: #38b286;
+      --border: #2a3631;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+    }
+    .app {
+      max-width: 780px;
+      margin: 0 auto;
+    }
+    header {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      color: var(--accent);
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    select, input, button {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 0.95rem;
+    }
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      cursor: pointer;
+    }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      margin-bottom: 14px;
+    }
+    .surah-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+    .ayahs {
+      line-height: 2.3;
+      font-size: var(--font-size, 24px);
+      text-align: justify;
+    }
+    .ayah-num {
+      display: inline-block;
+      color: var(--accent);
+      font-weight: 700;
+      margin: 0 4px;
+    }
+    audio {
+      width: 100%;
+      margin-top: 12px;
+    }
+    .status {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>القرآن الكريم</h1>
+      <div class="controls">
+        <select id="surahSelect" aria-label="اختر السورة"></select>
+        <select id="reciterSelect" aria-label="اختر المقرئ">
+          <option value="ar.alafasy">مشاري العفاسي</option>
+          <option value="ar.husary">محمود خليل الحصري</option>
+          <option value="ar.minshawi">محمد صديق المنشاوي</option>
+        </select>
+        <button id="fontMinus" type="button">A-</button>
+        <button id="fontPlus" type="button">A+</button>
+        <button id="themeBtn" type="button">الوضع الليلي</button>
+      </div>
+    </header>
+
+    <section class="panel">
+      <div class="surah-meta">
+        <strong id="surahTitle">جاري التحميل...</strong>
+        <span id="surahInfo"></span>
+      </div>
+      <input id="searchInput" type="search" placeholder="ابحث عن كلمة داخل السورة..." style="width:100%; margin-bottom:12px;" />
+      <div id="ayahsBox" class="ayahs"></div>
+      <audio id="audioPlayer" controls preload="none"></audio>
+      <div id="statusText" class="status"></div>
+    </section>
+  </div>
+
+  <script>
+    const surahSelect = document.getElementById("surahSelect");
+    const reciterSelect = document.getElementById("reciterSelect");
+    const surahTitle = document.getElementById("surahTitle");
+    const surahInfo = document.getElementById("surahInfo");
+    const ayahsBox = document.getElementById("ayahsBox");
+    const audioPlayer = document.getElementById("audioPlayer");
+    const statusText = document.getElementById("statusText");
+    const searchInput = document.getElementById("searchInput");
+    const themeBtn = document.getElementById("themeBtn");
+
+    let surahsList = [];
+    let currentVerses = [];
+    let fontSize = Number(localStorage.getItem("quran_font") || 24);
+    document.documentElement.style.setProperty("--font-size", fontSize + "px");
+
+    if (localStorage.getItem("quran_theme") === "dark") {
+      document.body.classList.add("dark");
+    }
+
+    themeBtn.addEventListener("click", () => {
+      document.body.classList.toggle("dark");
+      localStorage.setItem("quran_theme", document.body.classList.contains("dark") ? "dark" : "light");
+    });
+
+    document.getElementById("fontPlus").addEventListener("click", () => {
+      fontSize = Math.min(40, fontSize + 2);
+      document.documentElement.style.setProperty("--font-size", fontSize + "px");
+      localStorage.setItem("quran_font", fontSize);
+    });
+
+    document.getElementById("fontMinus").addEventListener("click", () => {
+      fontSize = Math.max(18, fontSize - 2);
+      document.documentElement.style.setProperty("--font-size", fontSize + "px");
+      localStorage.setItem("quran_font", fontSize);
+    });
+
+    function renderVerses(filterText = "") {
+      const q = filterText.trim();
+      const filtered = q
+        ? currentVerses.filter(v => v.text.includes(q))
+        : currentVerses;
+
+      ayahsBox.innerHTML = filtered
+        .map(v => `<span>${v.text} <span class="ayah-num">﴿${v.numberInSurah}﴾</span></span>`)
+        .join(" ") || "لا توجد نتائج مطابقة.";
+    }
+
+    async function loadSurahs() {
+      try {
+        statusText.textContent = "جاري جلب قائمة السور...";
+        const res = await fetch("https://api.alquran.cloud/v1/surah");
+        const data = await res.json();
+        surahsList = data.data;
+
+        surahSelect.innerHTML = surahsList
+          .map(s => `<option value="${s.number}">${s.number}. ${s.name}</option>`)
+          .join("");
+
+        const savedSurah = Number(localStorage.getItem("quran_last_surah") || 1);
+        surahSelect.value = savedSurah;
+        await loadSurah(savedSurah);
+      } catch (e) {
+        statusText.textContent = "تعذر تحميل قائمة السور. تأكد من الاتصال بالإنترنت.";
+      }
+    }
+
+    async function loadSurah(number) {
+      try {
+        localStorage.setItem("quran_last_surah", number);
+        const edition = reciterSelect.value;
+        statusText.textContent = "جاري تحميل السورة والتلاوة...";
+
+        const res = await fetch(`https://api.alquran.cloud/v1/surah/${number}/${edition}`);
+        const data = await res.json();
+        const s = data.data;
+
+        surahTitle.textContent = s.name;
+        surahInfo.textContent = `${s.revelationType === "Meccan" ? "مكية" : "مدنية"} • ${s.numberOfAyahs} آية`;
+        currentVerses = s.ayahs;
+        renderVerses(searchInput.value);
+
+        const padded = String(number).padStart(3, "0");
+        const reciterMap = {
+          "ar.alafasy": "Alafasy_128kbps",
+          "ar.husary": "Husary_128kbps",
+          "ar.minshawi": "Minshawy_Murattal_128kbps"
+        };
+        audioPlayer.src = `https://everyayah.com/data/${reciterMap[edition] || "Alafasy_128kbps"}/${padded}001.mp3`;
+        statusText.textContent = "تم التحميل. يمكنك القراءة أو البحث أو تشغيل الصوت.";
+      } catch (e) {
+        statusText.textContent = "حدث خطأ أثناء تحميل السورة.";
+      }
+    }
+
+    surahSelect.addEventListener("change", () => loadSurah(surahSelect.value));
+    reciterSelect.addEventListener("change", () => loadSurah(surahSelect.value));
+    searchInput.addEventListener("input", () => renderVerses(searchInput.value));
+
+    loadSurahs();
+  </script>
+</body>
+</html>
